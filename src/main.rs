@@ -9,6 +9,7 @@ pub mod shape;
 pub mod sphere;
 pub mod transform;
 pub mod polymesh;
+pub mod gem;
 
 use camera::Camera;
 use glam::Vec3;
@@ -20,6 +21,7 @@ use sphere::Sphere;
 use transform::Transform;
 use polymesh::PolyMesh;
 use render::render_scene;
+use gem::{brilliant, cabochon, emerald_cut, BrilliantCut, CabochonCut, EmeraldCut};
 
 
 /// Simplified obj reader
@@ -66,25 +68,101 @@ fn load_obj(text: &str) -> PolyMesh {
     mesh
 }
 
-fn main() {
-    let width = 1024;
-    let height = 768;
-    let aspect_ratio = width as f32 / height as f32;
-    let vfov = 45.0;
-    let up = Vec3::new(0.0, 1.0, 0.0);
+/// Multiplier on the dispersion values.
+const FIRE: f32 = 2.0;
+/// Fraction of light a gem lets through to its shadow. A faceted stone traps most of
+/// the light it catches, so its shadow is dark (but still tinted by its color).
+const GEM_SHADOW_PASS: f32 = 0.25;
+/// Scales every stone's absorption. Gamma lifts dark values, which desaturates
+/// deep colors, so a little extra absorption keeps the stones rich.
+const ABSORPTION_SCALE: f32 = 1.8;
 
-    let white = Vec3::new(230.0, 230.0, 230.0);
-    let grey = Vec3::new(179.0, 179.0, 179.0);
-    let red = Vec3::new(205.0, 0.0, 0.0);
-    let green = Vec3::new(0.0, 158.0, 0.0);
-    let blue = Vec3::new(0.0, 0.0, 171.0);
-    let yellow = Vec3::new(230.0, 217.0, 49.0);
-    let pink = Vec3::new(242.0, 154.0, 214.0);
-    let light_blue = Vec3::new(154.0, 234.0, 242.0);
-    let black = Vec3::new(0.0, 0.0, 0.0);
-    let orange = Vec3::new(247.0, 143.0, 55.0);
-    let cool_ambient = Vec3::new(62.0, 80.0, 122.0);
-    let warm_ambient = Vec3::new(107.0, 44.0, 44.0);
-     
-    
+/// A clear gem material: k_d = 0, fully transmissive, white specular for glints.
+/// ior - index of refraction (green)
+/// dispersion - half the red-to-blue spread of the index
+/// absorb - Beer-Lambert absorption per world unit, per channel
+fn gem_material(ior: f32, dispersion: f32, absorb: Vec3) -> Material {
+    Material::new(Vec3::ZERO, Vec3::splat(200.0), 200.0, Vec3::ZERO, Vec3::ONE, ior)
+        .with_absorption(absorb * ABSORPTION_SCALE)
+        .with_dispersion(dispersion * FIRE)
+        .with_shadow_pass(GEM_SHADOW_PASS)
+}
+
+/// Places a stone. Tilts about x (toward the camera), then spins about y.
+/// pos - where the stone's pivot (culet, keel or base center) sits
+/// tilt - degrees about the x axis
+/// spin - degrees about the vertical axis
+/// scale - uniform size
+fn place(pos: Vec3, tilt: f32, spin: f32, scale: f32) -> Transform {
+    Transform::new(pos, Vec3::new(tilt, spin, 0.0), Vec3::splat(scale))
+}
+
+fn main() {
+    // wide frame: a row of stones fits a 2:1 strip better than 4:3
+    let width = 1280;
+    let height = 640;
+    let aspect = width as f32 / height as f32;
+
+    let camera = Camera::new(
+        Vec3::new(0.0, 3.8, 12.5), // eye
+        Vec3::new(0.0, 0.7, 0.0),  // target
+        Vec3::new(0.0, 1.0, 0.0),  // up
+        30.0,
+        aspect,
+    );
+
+    let mut scene = Scene::new(Vec3::new(2.0, 2.5, 3.5), Vec3::new(6.0, 6.0, 8.0));
+    // one strong key light, low and off to the side, so the stones cast long shadows
+    // that the camera can see; the others only fill in
+    scene.add_light(Light::new(Vec3::new(7.0, 4.5, 3.0), Vec3::splat(255.0))); // key
+    scene.add_light(Light::new(Vec3::new(-6.0, 5.0, 5.0), Vec3::splat(20.0))); // fill
+    scene.add_light(Light::new(Vec3::new(0.0, 6.0, -6.0), Vec3::splat(25.0))); // back
+
+    // floor: dark and slightly glossy so the stones get a faint reflection
+    scene.add(Box::new(Plane::new(
+        Vec3::ZERO, Vec3::new(0.0, 1.0, 0.0), Transform::identity(),
+        Material::new(Vec3::new(30.0, 30.0, 34.0), Vec3::splat(12.0), 50.0,
+                      Vec3::splat(0.14), Vec3::ZERO, 1.0),
+    )));
+
+    // blue sapphire, round brilliant. Paper, section 6.1: n = 1.768 +- 0.009. Its
+    // e-ray absorbance is only "light blue" and rendered gray, so the absorption
+    // is hand-tuned to a deeper blue (per world unit).
+    let sapphire_cut = BrilliantCut { table_ratio: 0.60, crown_angle: 33.0,
+                                      pavilion_angle: 41.5, ..BrilliantCut::ideal() };
+    scene.add(Box::new(brilliant(
+        &sapphire_cut,
+        place(Vec3::new(-4.75, 0.02, 0.5), 25.0, 10.0, 0.95),
+        gem_material(1.768, 0.009, Vec3::new(0.9, 0.45, 0.08)),
+    )));
+
+    // pink diamond, round brilliant. Paper: diamond n = 2.410 +- 0.022. The paper
+    // has no pink stone, so the tint (absorbs green most) is hand-tuned.
+    scene.add(Box::new(brilliant(
+        &BrilliantCut::ideal(),
+        place(Vec3::new(-1.95, 0.02, -0.3), 25.0, 0.0, 0.95),
+        gem_material(2.410, 0.022, Vec3::new(0.03, 0.22, 0.09)),
+    )));
+
+    // emerald, emerald cut. Not in the paper: n = 1.58, dispersion ~0.007 are typical
+    // values, and the absorption (absorbs red and blue) is hand-tuned; it is a little
+    // stronger than before so the table does not wash out pale.
+    scene.add(Box::new(emerald_cut(
+        &EmeraldCut::classic(),
+        place(Vec3::new(1.18, 0.02, 0.4), 25.0, 15.0, 0.85),
+        gem_material(1.58, 0.007, Vec3::new(1.05, 0.12, 0.72)),
+    )));
+
+    // garnet, oval cabochon. Paper: garnet n = 1.730 +- 0.014. Its absorbance is nearly
+    // flat and would look gray, so the absorption is hand-tuned to a deep red.
+    // The dome is tilted toward the camera and lifted so its base edge just touches
+    // the floor.
+    scene.add(Box::new(cabochon(
+        &CabochonCut::oval(),
+        place(Vec3::new(4.55, 0.34, -0.4), 20.0, -15.0, 0.95),
+        gem_material(1.730, 0.014, Vec3::new(0.12, 0.9, 0.75)),
+    )));
+
+    let mut film = render_scene(&camera, &scene, width, height);
+    film.save("gems.png");
 }

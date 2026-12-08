@@ -19,6 +19,7 @@ pub struct PolyMesh {
     pub normal_indices: Vec<[u32; 3]>,
     pub transform: Transform,
     pub material: Material,
+    pub bounds: Option<(Vec3, Vec3)>,
 }
 
 impl Default for PolyMesh {
@@ -27,7 +28,7 @@ impl Default for PolyMesh {
         PolyMesh::new(
             Transform::identity(),
             Material::new(Vec3::new(255.0, 255.0, 255.0), 
-            Vec3::new(0.0, 0.0, 0.0), 1.0),
+            Vec3::new(0.0, 0.0, 0.0), 1.0, Vec3::ZERO, Vec3::ZERO, 1.0),
         )
     }
 }
@@ -44,7 +45,39 @@ impl PolyMesh {
             normal_indices: Vec::new(),
             transform,
             material,
+            bounds: None,
         }
+    }
+
+    /// Computes the local bounding box from the vertex table so rays that miss
+    /// the whole mesh skip the triangle loop. Call after the vertices are set.
+    pub fn update_bounds(&mut self) {
+        if self.vertices.is_empty() {
+            self.bounds = None;
+            return;
+        }
+        let mut lo = Vec3::splat(f32::MAX);
+        let mut hi = Vec3::splat(f32::MIN);
+        for v in &self.vertices {
+            lo = lo.min(*v);
+            hi = hi.max(*v);
+        }
+        // small pad so rays grazing a face are not culled by rounding
+        self.bounds = Some((lo - Vec3::splat(1e-4), hi + Vec3::splat(1e-4)));
+    }
+
+    /// Slab test: does the ray hit the bounding box within [t_min, t_max]?
+    fn hits_bounds(&self, e: Vec3, d: Vec3, t_min: f32, t_max: f32) -> bool {
+        let (lo, hi) = match self.bounds {
+            Some(b) => b,
+            None => return true, // no box computed: fall back to testing everything
+        };
+        let inv = Vec3::ONE / d; // division by 0.0 gives inf, which the slab math handles
+        let t0 = (lo - e) * inv;
+        let t1 = (hi - e) * inv;
+        let near = t0.min(t1).max_element().max(t_min);
+        let far = t0.max(t1).min_element().min(t_max);
+        near <= far
     }
 
     /// The three points of triangle t
@@ -140,11 +173,11 @@ impl PolyMesh {
         if t < t_min || t > t_max { return None; }
 
         // flat triangle normal
-        let flat = e1.cross(e2).normalize();
+        let flat = e1.cross(e2).normalize_or_zero();
 
         // average of the vertex normals
         let alpha = 1.0 - beta - gamma;
-        let mut n = match self.corner_normals(tri) {
+        let n = match self.corner_normals(tri) {
             Some([na, nb, nc]) => {
                 let smooth = alpha * na + beta * nb + gamma * nc;
                 // avoid NaN
@@ -157,11 +190,13 @@ impl PolyMesh {
             None => flat,
         };
 
+        /*
         // n should always face the ray so shade_pixel max(0.0) doesn't
         // throw out a neg value
         if n.dot(d) > 0.0 {
             n = -n;
-        }
+        }*/
+
         Some(LocalHit {t, n})
     }
 

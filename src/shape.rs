@@ -1,6 +1,5 @@
 /// Shape architecture including Hit and LocalHit structs.
 use glam::Vec3;
-use crate::sphere::Sphere;
 use crate::material::Material;
 use crate::transform::Transform;
 
@@ -8,11 +7,14 @@ use crate::transform::Transform;
 /// t - ray parameter at the hit
 /// p - hit point = e + t * d
 /// n - unit surface normal at p, facing the ray
+/// facing_front - true if ray is entering surface from outside;
+///                 false if leaving from inside
 /// material - material of the shape that was hit
 pub struct Hit {
     pub t: f32,
     pub p: Vec3,
     pub n: Vec3,
+    pub facing_front: bool,
     pub material: Material,
 }
 
@@ -24,7 +26,7 @@ pub struct LocalHit {
     pub n: Vec3,
 }
 
-pub trait Shape {
+pub trait Shape : Sync {
     /// Getter for transform
     fn transform(&self) -> Transform;
     /// Getter for material
@@ -48,24 +50,29 @@ pub trait Shape {
         let trans = self.transform();
         let e = trans.worldp_local(re);
         let d = trans.worldv_local(rd);
-        if let Some(lh) = self.local_hit(e, d, t_min, t_max) {
-            return Some(Hit {
-                t: lh.t,
-                p: re + lh.t * rd,
-                n: trans.normal_to_world(lh.n),
-                material: self.material(),
-            });
-        }
-        None
+        let lh = self.local_hit(e, d, t_min, t_max)?;
+
+        let n_out = trans.normal_to_world(lh.n);
+        let facing_front = rd.dot(n_out) < 0.0;
+        let n = if facing_front { n_out } else { -n_out };
+
+        Some(Hit {
+            t: lh.t,
+            p: re + lh.t * rd,
+            n,
+            facing_front,
+            material: self.material(),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sphere::Sphere;
  
     fn mat() -> Material {
-        Material::new(Vec3::new(255.0, 0.0, 0.0), Vec3::ZERO, 33.0)
+        Material::new(Vec3::new(255.0, 0.0, 0.0), Vec3::ZERO, 33.0, Vec3::ZERO, Vec3::ZERO, 1.0)
     }
  
     /// radius 2 sphere centered at (0, 0, -5), no extra transform

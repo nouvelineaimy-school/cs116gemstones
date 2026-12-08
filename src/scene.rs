@@ -4,6 +4,7 @@ use glam::Vec3;
 use crate::light::Light;
 use crate::shape::{Hit, Shape};
 use crate::film::Color;
+use crate::material::transmittance;
 
 /// The Scene struct
 /// shapes - a vector of various Shapes in the Scene
@@ -55,6 +56,12 @@ impl Scene {
         best
     }
 
+    /// True if any shape in the scene has a dispersive material.
+    /// (Lets the renderer skip the three-wavelength tracing when it isn't needed.)
+    pub fn has_dispersion(&self) -> bool {
+        self.shapes.iter().any(|s| s.material().dispersion != 0.0)
+    }
+
     /// Shadow test: any hit with epsilon < t < tlight will be skipped
     /// e - ray origin
     /// d - ray direction
@@ -67,5 +74,40 @@ impl Scene {
             }
         }
         false // nothing blocks the light
+    }
+
+
+    /// How much of a light reaches a point: 1 per channel if nothing is in the way,
+    /// 0 if an opaque shape blocks it. Transparent shapes (gems) let light through,
+    /// dimmed by Fresnel at each surface and tinted by absorption along the path
+    /// inside. The shadow ray is not bent by refraction, which is an approximation.
+    /// e - ray origin
+    /// d - unit ray direction
+    /// max_dist - the max distance to look for a blocker
+    pub fn shadow_transmittance(&self, e: Vec3, d: Vec3, max_dist: f32) -> Vec3 {
+        let mut light = Vec3::ONE;
+        let mut t_start = 1e-3;
+        let mut enter_t = 0.0;
+        while let Some(h) = self.hit(e, d, t_start, max_dist) {
+            let m = &h.material;
+            if m.k_t == Vec3::ZERO {
+                return Vec3::ZERO; // opaque blocker
+            }
+            // light that gets through this surface: k_t * (1 - head-on reflectance)
+            let r0 = ((m.ior - 1.0) / (m.ior + 1.0)).powi(2);
+            light *= m.k_t * (1.0 - r0);
+            if h.facing_front {
+                light *= m.shadow_pass; // a gem keeps much of the light it catches
+                enter_t = h.t; // entering the stone
+            } else {
+                // leaving the stone: dim by what it absorbed along the way
+                light *= transmittance(m.absorb, (h.t - enter_t) * d.length());
+            }
+            if light.max_element() < 0.01 {
+                return Vec3::ZERO;
+            }
+            t_start = h.t + 1e-3;
+        }
+        light
     }
 }

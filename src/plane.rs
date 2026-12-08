@@ -59,7 +59,7 @@ mod tests {
     use super::*;
  
     fn mat() -> Material {
-        Material::new(Vec3::new(128.0, 128.0, 128.0), Vec3::ZERO, 1.0)
+        Material::new(Vec3::new(128.0, 128.0, 128.0), Vec3::ZERO, 1.0, Vec3::ZERO, Vec3::ZERO, 1.0)
     }
  
     fn close(a: Vec3, b: Vec3) -> bool {
@@ -113,7 +113,7 @@ mod tests {
             Vec3::ZERO,
             Vec3::new(0.0, 1.0, 0.0),
             Transform::identity(),
-            Material::new(Vec3::new(255.0, 0.0, 0.0), Vec3::ZERO, 7.0),
+            Material::new(Vec3::new(255.0, 0.0, 0.0), Vec3::ZERO, 7.0, Vec3::ZERO, Vec3::ZERO, 1.0),
         );
         let h = p
             .hit(Vec3::new(0.0, 5.0, 0.0), Vec3::new(0.0, -1.0, 0.0), 0.001, f32::MAX)
