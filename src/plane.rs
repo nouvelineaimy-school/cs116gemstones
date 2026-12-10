@@ -54,6 +54,7 @@ impl Shape for Plane {
     }
 }
 
+// Generated tests
 #[cfg(test)]
 mod tests {
     use super::*;

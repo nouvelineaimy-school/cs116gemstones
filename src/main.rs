@@ -23,7 +23,7 @@ use polymesh::PolyMesh;
 use render::render_scene;
 use gem::{brilliant, cabochon, emerald_cut, BrilliantCut, CabochonCut, EmeraldCut};
 
-
+/*
 /// Simplified obj reader
 /// text - contents of .obj file
 fn load_obj(text: &str) -> PolyMesh {
@@ -66,15 +66,13 @@ fn load_obj(text: &str) -> PolyMesh {
         mesh.compute_normals(30.0);
     }
     mesh
-}
+}*/
 
-/// Multiplier on the dispersion values.
+/// Multiplier on the dispersion values
 const FIRE: f32 = 2.0;
-/// Fraction of light a gem lets through to its shadow. A faceted stone traps most of
-/// the light it catches, so its shadow is dark (but still tinted by its color).
+/// Fraction of light a gem lets through to its shadow
 const GEM_SHADOW_PASS: f32 = 0.25;
-/// Scales every stone's absorption. Gamma lifts dark values, which desaturates
-/// deep colors, so a little extra absorption keeps the stones rich.
+/// Scales every stone's absorption
 const ABSORPTION_SCALE: f32 = 1.8;
 
 /// A clear gem material: k_d = 0, fully transmissive, white specular for glints.

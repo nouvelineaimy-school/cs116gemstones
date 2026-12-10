@@ -1,6 +1,6 @@
 /// Render renders a scene, shading parts of an image based on hits
 
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{TAU, PI};
 use glam::Vec3;
 use rayon::prelude::*;
 use crate::camera::{Camera, Ray};
@@ -19,6 +19,11 @@ const AA_GRID: u32 = 2;
 /// Tone mapping controls
 const EXPOSURE: f32 = 1.0;
 const KNEE: f32 = 0.6;
+/// Brightest value one sample may contribute
+const SAMPLE_CLAMP: f32 = 8.0;
+/// Panel grid of the studio environment
+const PANELS_U: i32 = 28;
+const PANELS_V: i32 = 12;
 /// Distance fog on camera rays only
 const FOG_START: f32 = 14.0;
 const FOG_DENSITY: f32 = 0.12;
@@ -80,7 +85,7 @@ fn sky(d: Vec3, scene: &Scene) -> Color {
     horizon(scene) * (1.0 - k) + scene.background * 0.6 * k
 }
 
-/// Cheap deterministic hash of two integers to [0, 1]
+/// (Generated) Cheap deterministic hash of two integers to [0, 1]
 fn hash2(a: i32, b: i32) -> f32 {
     let mut h = (a as u32).wrapping_mul(374761393) ^ (b as u32).wrapping_mul(668265263);
     h = (h ^ (h >> 13)).wrapping_mul(1274126177);
@@ -88,7 +93,7 @@ fn hash2(a: i32, b: i32) -> f32 {
     (h & 0xFFFF) as f32 / 65535.0
 }
 
-/// Linear light to sRGB-encoded values (0 to 1). Image files and monitors
+/// (Generated) Linear light to sRGB-encoded values (0 to 1). Image files and monitors
 /// aren't linear. Linear values written directly will look too dark, so apply
 /// an inverse curve before saving.
 fn srgb_encode(c: Vec3) -> Vec3 {
@@ -115,11 +120,25 @@ fn tone_color(c: Vec3) -> Vec3 {
     if m <= KNEE { c } else { c * (tone(m) / m) }
 }
 
-/// What a secondary ray sees when it escapes the scene: a studio "light cage".
-/// The sky is divided into a grid of panels, some very bright, some dim, most
-/// dark, plus a few large softboxes. Sparkle (scintillation) is a stone chopping
-/// this environment into many small bright and dark flashes, so the environment
-/// needs strong contrast at a small angular scale.
+/// Caps one sample's brightness, keeping its hue (scale by the brightest channel).
+fn limit_sample(c: Vec3) -> Vec3 {
+    let c = c.max(Vec3::ZERO);
+    let m = c.max_element();
+    if m > SAMPLE_CLAMP { c * (SAMPLE_CLAMP / m) } else { c }
+}
+
+/// Direction to uv
+/// d - unit direction
+fn direction_to_uv(d: Vec3) -> (f32, f32) {
+    let phi = d.x.atan2(-d.z); // -pi..=pi
+    let u = phi / TAU + 0.5; // 0..=1
+    let theta = d.y.clamp(-1.0, 1.0).acos(); // clamp: rounding can push d.y past 1 -> NaN
+    (u, theta / PI)
+}
+
+/// (Generated) What a secondary ray sees when it escapes the scene.
+/// Creates sparkle effect on the gems due to the gems reflecting a dark room
+/// with random patches of bright rectangles and circles here and there.
 /// d - ray direction
 fn environment(d: Vec3, scene: &Scene) -> Color {
     let d = d.normalize();
@@ -131,11 +150,11 @@ fn environment(d: Vec3, scene: &Scene) -> Color {
     // cutoff below must stay above sin(that angle); with the current camera it is
     // about 29 degrees, and the cutoff is 38.
     if d.y > 0.62 {
-        let az = d.z.atan2(d.x); // -pi..pi
-        let el = d.y.clamp(-1.0, 1.0).asin(); // -pi/2..pi/2
-        let u = (az + PI) / (2.0 * PI) * 28.0;
-        let v = (el + FRAC_PI_2) / PI * 12.0;
-        let h = hash2(u.floor() as i32, v.floor() as i32);
+        let (su, sv) = direction_to_uv(d);
+        let u = su * PANELS_U as f32;
+        let v = sv * PANELS_V as f32;
+        // wrap the column index like a REPEAT texture 
+        let h = hash2((u.floor() as i32).rem_euclid(PANELS_U), v.floor() as i32);
         // soft edges: each panel fades to dark at its border, like a softbox grid
         let edge = |f: f32| ((f.min(1.0 - f)) / 0.2).clamp(0.0, 1.0);
         let w = edge(u - u.floor()) * edge(v - v.floor());
@@ -162,7 +181,7 @@ fn environment(d: Vec3, scene: &Scene) -> Color {
     c
 }
 
-/// Traces a secondary ray, skipping it if its contribution is negligible.
+/// (Generated) Traces a secondary ray, skipping it if its contribution is negligible.
 /// coeff - how much of the ray's color reaches the surface (k_t * R, etc.)
 /// weight - product of the coefficients so far along this path
 /// ch - which wavelength (0 = red, 1 = green, 2 = blue) this path is tracing
@@ -232,7 +251,8 @@ pub fn color(ray: &Ray, scene: &Scene, depth: u32, weight: f32, ch: usize) -> Co
         }
     }
 
-    // Beer-Lambert: a hit on a back face means this ray just travelled through
+    // Beer Lambert absorption
+    //  a hit on a back face means this ray just travelled through
     // the material, so everything it brings back is dimmed by the distance.
     if !hit.facing_front && m.absorb != Vec3::ZERO {
         l *= transmittance(m.absorb, hit.t * ray.direction.length());
@@ -263,7 +283,7 @@ fn trace_sample(camera: &Camera, scene: &Scene, s: f32, t: f32, dispersive: bool
     } else {
         color(&ray, scene, 0, 1.0, 1)
     };
-    tone_color(c)
+    limit_sample(c)
 }
 
 /// Renders one pixel with stratified jittered supersampling: the pixel is cut
@@ -293,7 +313,7 @@ fn render_pixel(camera: &Camera, scene: &Scene, x: u32, y: u32,
             sum += trace_sample(camera, scene, s, t, dispersive);
         }
     }
-    srgb_encode(sum / (n * n) as f32) * 255.0
+    srgb_encode(tone_color(sum / (n * n) as f32)) * 255.0
 }
 
 /// Renders a Scene, one row per parallel task.
@@ -302,27 +322,29 @@ fn render_pixel(camera: &Camera, scene: &Scene, x: u32, y: u32,
 /// width - width in pixels
 /// height - height in pixels
 pub fn render_scene(camera: &Camera, scene: &Scene, width: u32, height: u32) -> Film {
-    let mut film = Film::new(width, height);
     let dispersive = scene.has_dispersion();
 
-    // pixels are independent, so rows can be traced in parallel
-    let rows: Vec<Vec<Color>> = (0..height)
-        .into_par_iter()
-        .map(|y| {
-            (0..width)
-                .map(|x| render_pixel(camera, scene, x, y, width, height, dispersive))
-                .collect()
-        })
-        .collect();
+    //lend each row of one image buffer to one task. No row has two
+    // writers and the scene is only read, so no locks are needed.
+    let w = width as usize;
+    let mut pixels = vec![Vec3::ZERO; w * height as usize];
+    pixels
+        .par_chunks_mut(w)
+        .enumerate()
+        .for_each(|(y, row)| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                *pixel = render_pixel(camera, scene, x as u32, y as u32, width, height, dispersive);
+            }
+        });
 
-    for (y, row) in rows.iter().enumerate() {
-        for (x, c) in row.iter().enumerate() {
-            film.set_pixel(x as u32, y as u32, *c);
-        }
+    let mut film = Film::new(width, height);
+    for (i, c) in pixels.iter().enumerate() {
+        film.set_pixel((i % w) as u32, (i / w) as u32, *c);
     }
     film
 }
 
+// Generated tests
 #[cfg(test)]
 mod tests {
     use super::*;

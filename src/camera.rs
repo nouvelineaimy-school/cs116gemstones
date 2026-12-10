@@ -66,6 +66,7 @@ impl Camera {
     }
 }
 
+// Generated tests
 #[cfg(test)]
 mod tests {
     use super::*;

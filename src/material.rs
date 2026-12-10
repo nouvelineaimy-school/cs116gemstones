@@ -122,6 +122,7 @@ pub fn shade_pixel(hit: &Hit, ray: &Ray, scene: &Scene) -> Color {
     color
 }
 
+// Generated tests
 #[cfg(test)]
 mod tests {
     use super::*;

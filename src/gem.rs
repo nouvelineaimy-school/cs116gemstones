@@ -48,7 +48,7 @@ impl BrilliantCut {
     }
 }
 
-/// Builds a round brilliant PolyMesh from the cut proportions.
+/// (AI-assisted) Builds a round brilliant PolyMesh from the cut proportions.
 /// cut - the proportions
 /// transform - placement and such of the stone
 /// material - the material of the stone
@@ -148,7 +148,7 @@ pub fn brilliant(cut: &BrilliantCut, transform: Transform, material: Material) -
     mesh
 }
 
-/// Convex hull of a point set as outward-wound triangles. Points that lie in the
+/// (Generated) Convex hull of a point set as outward-wound triangles. Points that lie in the
 /// same supporting plane are merged into 1 polygon facet (then fan-triangulated),
 /// so every facet of the result is a true plane. Points that are not on the hull
 /// are simply left out.
@@ -280,7 +280,7 @@ fn octagon(hx: f32, hz: f32, cut: f32, y: f32) -> [Vec3; 8] {
     ]
 }
 
-/// Builds an emerald-cut PolyMesh. The vertices are stacked octagon rings (each
+/// (AI-assisted) Builds an emerald-cut PolyMesh. The vertices are stacked octagon rings (each
 /// inset ring keeps every edge parallel to the one below, so each step facet is
 /// planar) plus the two ends of the keel; the convex hull turns them into facets.
 /// cut - the proportions
@@ -364,7 +364,7 @@ impl CabochonCut {
     }
 }
 
-/// Builds a cabochon PolyMesh.
+/// (AI-assisted) Builds a cabochon PolyMesh.
 /// cut - the proportions
 /// transform - placement of the stone (pivot at the center of the base)
 /// material - the material of the stone
@@ -422,6 +422,7 @@ pub fn cabochon(cut: &CabochonCut, transform: Transform, material: Material) -> 
     mesh
 }
 
+// generated tests
 #[cfg(test)]
 mod tests {
     use super::*;
