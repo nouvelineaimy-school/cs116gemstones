@@ -18,13 +18,13 @@ to run tests. Known to run with Rust version 1.98.0 and uses glam, image, and ra
 | Bug (shadow acne) / fix with same camera | `bug_shadow_acne.png` / `gems.png` | `cargo run --release -- bug` |
 
 ## Lectures
-Lecture 10 - Refraction
+## Lecture 10 - Refraction
 - Refraction, Fresnel, TIR, dispersion, and recursive color in render.rs
-Lecture 11-12 - Meshes & Rendering Meshes
+## Lecture 11-12 - Meshes & Rendering Meshes
 - Gemstone meshes in gem.rs
-Lecture 15 - Accelerating Ray Tracing
+## Lecture 15 - Accelerating Ray Tracing
 - Slab test and bounding box in polymesh.rs
-Lecture 17 - Image-Based Lighting
+## Lecture 17 - Image-Based Lighting
 - Environment and tone mapping in render.rs
 
 ## Video
