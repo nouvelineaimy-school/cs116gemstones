@@ -28,7 +28,7 @@ to run tests. Known to run with Rust version 1.98.0 and uses glam, image, and ra
 - Environment and tone mapping in render.rs
 
 ## Video
-insert link here
+[demo link](https://drive.google.com/file/d/10RG02oPdRU4bumc3RMpbDW9Eza5PlMmj/view?usp=sharing)
 
 ## References
 - T. Whitted, "An improved illumination model for shaded display", Communications of the ACM 23(6), 1980. https://www.cs.drexel.edu/~deb39/Classes/Papers/p343-whitted.pdf (Used for: the recursive ray tracing structure in color().)
