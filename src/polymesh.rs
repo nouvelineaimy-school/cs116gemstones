@@ -5,6 +5,8 @@ use crate::material::Material;
 use crate::shape::{LocalHit, Shape};
 use crate::transform::Transform;
 
+const USE_BOUNDS: bool = true;
+
 #[derive(Clone, Copy)]
 pub struct Aabb {
     pub min: Vec3,
@@ -84,7 +86,7 @@ impl PolyMesh {
     /// Computes the local bounding box from the vertex table so rays that miss
     /// the whole mesh skip the triangle loop. Call after the vertices are set.
     pub fn update_bounds(&mut self) {
-        if self.vertices.is_empty() {
+        if !USE_BOUNDS || self.vertices.is_empty() {
             self.bounds = None;
             return;
         }

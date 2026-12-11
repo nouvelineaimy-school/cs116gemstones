@@ -93,7 +93,7 @@ fn hash2(a: i32, b: i32) -> f32 {
     (h & 0xFFFF) as f32 / 65535.0
 }
 
-/// (Generated) Linear light to sRGB-encoded values (0 to 1). Image files and monitors
+/// Linear light to sRGB-encoded values (0 to 1). Image files and monitors
 /// aren't linear. Linear values written directly will look too dark, so apply
 /// an inverse curve before saving.
 fn srgb_encode(c: Vec3) -> Vec3 {

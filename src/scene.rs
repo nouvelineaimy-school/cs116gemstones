@@ -5,17 +5,20 @@ use crate::light::Light;
 use crate::shape::{Hit, Shape};
 use crate::film::Color;
 use crate::material::transmittance;
+use crate::polymesh::PolyMesh;
 
 /// The Scene struct
 /// shapes - a vector of various Shapes in the Scene
 /// lights - a vector of various Lights in the Scene
 /// ambient - the ambient color
 /// background - the background color
+/// shadow_epsilon - how far from a surface a shadow ray starts (too small gives shadow acne)
 pub struct Scene {
     pub shapes: Vec<Box<dyn Shape>>,
     pub lights: Vec<Light>,
     pub ambient: Color,
     pub background: Color,
+    pub shadow_epsilon: f32,
 }
 
 impl Scene {
@@ -25,6 +28,7 @@ impl Scene {
             lights: Vec::new(), 
             ambient: ambient / 255.0, 
             background: background / 255.0,
+            shadow_epsilon: 1e-3,
         }
     }
 
@@ -33,6 +37,14 @@ impl Scene {
     pub fn add(&mut self, shape: Box<dyn Shape>) { 
         self.shapes.push(shape);
      }
+
+
+    /// Adds a mesh into the scene, counting the triangles
+    pub fn add_mesh(&mut self, total: &mut usize, mesh: PolyMesh) {
+        *total += mesh.triangles.len();
+        self.add(Box::new(mesh));
+    }
+
      /// Adds a light into the lights vector
      /// light - the light to be added
     pub fn add_light(&mut self, light: Light) { 
@@ -86,7 +98,7 @@ impl Scene {
     /// max_dist - the max distance to look for a blocker
     pub fn shadow_transmittance(&self, e: Vec3, d: Vec3, max_dist: f32) -> Vec3 {
         let mut light = Vec3::ONE;
-        let mut t_start = 1e-3;
+        let mut t_start = self.shadow_epsilon;
         let mut enter_t = 0.0;
         while let Some(h) = self.hit(e, d, t_start, max_dist) {
             let m = &h.material;
